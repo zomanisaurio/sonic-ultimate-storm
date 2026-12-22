@@ -931,29 +931,42 @@ const Sfx = (() => {
     play(n) {
       if (!ctx) return;
       switch (n) {
-        case 'move': tone(520, 520, .05, 'square', .08); break;
-        case 'ok': tone(520, 880, .1, 'square', .1); tone(880, 1320, .1, 'square', .08, .07); break;
-        case 'back': tone(500, 260, .12, 'square', .09); break;
-        case 'swing': noise(.14, .22, 1800, 500, 0, 1.2); break;
-        case 'hit': noise(.12, .5, 1400, 200, 0, .7); tone(180, 60, .12, 'sine', .5); break;
-        case 'hitH': noise(.28, .7, 1100, 80, 0, .6); tone(130, 40, .3, 'sine', .8); tone(900, 200, .1, 'sawtooth', .15); break;
-        case 'guard': tone(900, 700, .08, 'square', .12); noise(.08, .25, 3000, 1500); break;
-        case 'gbreak': noise(.4, .6, 3500, 300, 0, .5); tone(600, 80, .4, 'sawtooth', .25); break;
-        case 'dash': noise(.2, .25, 600, 3000, 0, 1); break;
-        case 'jump': tone(300, 700, .13, 'sine', .15); break;
-        case 'boost': noise(.5, .35, 400, 4000, 0, 1.5); tone(200, 900, .5, 'sawtooth', .12); break;
-        case 'charge': tone(200, 600, .2, 'triangle', .07); break;
-        case 'subst': noise(.25, .4, 4000, 600, 0, .5); tone(1200, 300, .2, 'sine', .15); break;
-        case 'proj': tone(700, 1100, .2, 'triangle', .2); tone(1400, 900, .15, 'sine', .1, .05); break;
-        case 'smash': noise(.5, .8, 800, 60, 0, .5); tone(90, 30, .5, 'sine', .9); break;
-        case 'ult': tone(200, 1600, .6, 'sawtooth', .18); noise(.6, .4, 500, 5000, 0, 1); tone(400, 2000, .6, 'square', .08, .1); break;
-        case 'ko': noise(.8, .8, 1500, 50, 0, .4); tone(220, 30, .9, 'sawtooth', .35); break;
-        case 'round': tone(440, 440, .15, 'square', .12); break;
-        case 'fight': tone(660, 990, .15, 'square', .14); tone(990, 1320, .25, 'square', .12, .1); noise(.3, .3, 3000, 800, 0, .6); break;
-        case 'pause': tone(600, 300, .1, 'square', .1); break;
+        case 'move': knock(620, .05, .25); break;
+        case 'ok': knock(520, .09, .4); knock(780, .14, .35, .07); break;
+        case 'back': knock(330, .12, .4); break;
+        case 'pause': knock(250, .14, .4); break;
+        case 'swing': noise(.18, .3, 500, 1400, 0, 1.6); break;
+        case 'jump': noise(.16, .25, 300, 900, 0, 2); break;
+        case 'dash': noise(.3, .4, 350, 1800, 0, 1.2); break;
+        case 'hit': thud(150, .14, .7); noise(.07, .5, 2200, 500, 0, .8); break;
+        case 'hitH': thud(105, .26, .9); noise(.16, .7, 1500, 150, 0, .6); knock(190, .1, .5, .01); break;
+        case 'guard': knock(230, .12, .8); noise(.05, .3, 1800, 900); break;
+        case 'gbreak': for (let i = 0; i < 6; i++) knock(180 + Math.random() * 500, .12, .45, i * .035); noise(.3, .5, 2500, 300, 0, .5); break;
+        case 'boost': noise(.6, .55, 200, 2200, 0, 1); noise(.6, .3, 90, 400, 0, .7); break;
+        case 'charge': for (let i = 0; i < 7; i++) noise(.07, .2 + i * .03, 300 + i * 90, 500 + i * 90, i * .055, 3); break;
+        case 'subst': noise(.25, .4, 3000, 500, 0, .5); break;
+        case 'proj': noise(.3, .45, 1600, 400, 0, 2.5); thud(220, .1, .25); break;
+        case 'smash': thud(70, .55, 1); noise(.5, .8, 700, 60, 0, .5); for (let i = 0; i < 5; i++) knock(120 + Math.random() * 260, .09, .3, .08 + i * .06); break;
+        case 'ult': noise(.9, .5, 100, 2600, 0, .9); thud(60, .8, .8); break;
+        case 'ko': thud(55, .9, 1); noise(.8, .7, 1200, 50, 0, .4); break;
+        case 'round': knock(196, .4, .8); break;
+        case 'fight': knock(196, .3, .8); knock(294, .45, .8, .12); thud(80, .35, .8, .12); break;
       }
+    },
+    wind(on) {
+      if (!ctx || !noiseBuf) return;
+      if (amb) { amb.stop(); amb = null; }
+      if (!on) return;
+      amb = ctx.createBufferSource(); amb.buffer = noiseBuf; amb.loop = true;
+      const f = ctx.createBiquadFilter(), v = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 350; v.gain.value = .07;
+      amb.connect(f); f.connect(v); v.connect(master); amb.start();
     }
   };
+  let amb = null;
+  /* frappe sur bois : bruit dans des résonances inharmoniques */
+  function knock(f, dur, g, delay) { noise(dur, g * 2.2, f, f * .98, delay, 14); noise(dur * .6, g, f * 2.76, f * 2.7, delay, 18); }
+  /* impact sourd : membrane grave */
+  function thud(f, dur, g, delay) { tone(f, f * .45, dur, 'sine', g, delay); noise(dur * .7, g * .6, f * 3, f, delay, 1); }
   return S;
 })();
 
@@ -1006,7 +1019,26 @@ const Arena = {
     this.ringM = E.quadMesh([{ p: [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]], uv: [[.75, 0], [1, 0], [1, .25], [.75, .25]], c: [1, 1, 1, 1] }]);
     this._m = E.m4();
   },
+  id: 'box',
+  buildHills() {
+    const A = ARENA, q = [], v = (c, k) => [c[0] * k, c[1] * k, c[2] * k, 1];
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const face = (p, c, k1, k2) => q.push({ p, c: [v(c, k1), v(c, k1), v(c, k2), v(c, k2)] });
+    // herbe en bandes douces
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) { const x = -A + i * 2, z = -A + j * 2, k = .9 + rnd() * .14; face([[x, 0, z], [x + 2, 0, z], [x + 2, 0, z + 2], [x, 0, z + 2]], [.36, .68, .26], k, k); }
+    face([[-90, -.05, -90], [90, -.05, -90], [90, -.05, 90], [-90, -.05, 90]], [.3, .58, .24], 1, 1);
+    const cone = (x, z, y0, y1, r0, r1, n, c) => { for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, k = .7 + .3 * Math.abs(Math.sin(a * .5 + .6));
+      face([[x + Math.cos(a) * r0, y0, z + Math.sin(a) * r0], [x + Math.cos(b) * r0, y0, z + Math.sin(b) * r0], [x + Math.cos(b) * r1, y1, z + Math.sin(b) * r1], [x + Math.cos(a) * r1, y1, z + Math.sin(a) * r1]], c, k * .85, k); } };
+    // rochers en bordure
+    for (let s = -A; s <= A; s += 2.6) for (const [x, z] of [[s, -A - 1], [s, A + 1], [-A - 1, s], [A + 1, s]]) { const h = .6 + rnd() * 1.1; cone(x, z, 0, h, 1.6, 1.1, 7, [.62, .55, .46]); cone(x, z, h, h + .35, 1.15, .2, 7, [.34, .62, .25]); }
+    // arbres
+    for (let i = 0; i < 26; i++) { const a = i / 26 * TAU + rnd() * .2, r = 27 + rnd() * 9, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 2.5 + rnd() * 2; cone(x, z, 0, h, .45, .3, 6, [.45, .3, .18]); cone(x, z, h - .6, h + 1, .8, 2.4, 9, [.2, .5, .22]); cone(x, z, h + 1, h + 3, 2.4, .1, 9, [.28, .64, .27]); }
+    // collines lointaines
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, x = Math.cos(a) * 60, z = Math.sin(a) * 60, h = 8 + rnd() * 12; cone(x, z, 0, h * .7, 17, 10, 14, [.3, .56, .36]); cone(x, z, h * .7, h, 10, .5, 14, [.38, .66, .4]); }
+    this.hills = E.quadMesh(q);
+  },
   draw() {
+    if (this.id === 'hills') { if (!this.hills) this.buildHills(); E.clear(.55, .78, .96); E.drawStatic(this.hills, null, { fog: [35, 110, .7] }); return; }
     E.drawStatic(this.floor, null, { tex: this.floorTex, fog: [30, 70, .75] });
     E.drawStatic(this.emblem, null, { tex: this.emblemTex, blend: 'alpha', depthWrite: false });
     E.drawStatic(this.walls, null, { tex: this.wallTex, fog: [28, 80, .6] });
@@ -1515,7 +1547,59 @@ CHARS.shadow = {
     }
   }
 };
-const ROSTER = ['sonic', 'amy', 'shadow'];
+
+/* ======================= KNUCKLES ======================= */
+const KA = (n, from, to, speed, loop) => An('kn_' + n, from, to, speed, loop);
+const KRED = [1, .3, .2];
+const kHit = (name, anim, dur, next, hit, spd) => ({ name, anim, dur, cancel: next && dur * .65, next, hits: [hit], upd(f, t) { setFwd(f, t < dur * .45 ? spd : 0); } });
+function kDash(name, anim, cost, speed, hit) {
+  return { name, anim, dur: .9, cost, air: 'both', noGrav: true,
+    start(f) { Sfx.play('boost'); },
+    upd(f, t, dt, opp) { if (t < .18) { f.vx = f.vz = f.vy = 0; steer(f, opp, 12, dt); } else if (t < .65) { setFwd(f, speed); f.vy = 0; FX.speed(f.pos.x, f.pos.y, f.pos.z, Math.sin(f.yaw), Math.cos(f.yaw), KRED, 2); } else { f.vx *= .8; f.vz *= .8; } },
+    hits: [hit] };
+}
+const kQuake = (f, r) => { FX.shock(f.pos.x, f.pos.z, r, KRED); FX.dust(f.pos.x, 0, f.pos.z, 16, 1); G.shake = Math.max(G.shake, .7); Sfx.play('smash'); };
+CHARS.knuckles = {
+  id: 'knuckles', name: 'KNUCKLES', title: 'Le gardien aux poings d\'acier', glb: 'knuckles', height: 2.0, hp: 1100, runSpeed: 8.8, jump: 11.5,
+  col: KRED, col2: [1, .9, .5], css: '#d93025', css2: '#ffc4b0', portrait: 'K',
+  anim: {
+    idle: KA('landing', .07, .08, 1, false), walk: KA('run_loop', 0, 0, .55), run: KA('run_loop'),
+    jump: KA('jump_ball_loop'), fall: KA('jump_fall_loop'), dash: KA('boost_loop'),
+    guard: KA('landing', 0, .02, 1, false), charge: KA('ph_spin_start', 0, .25, 1, false),
+    hurt: KA('damage_miss_loop'), launch: KA('damage_miss_loop'), down: KA('damage_miss_loop', 0, .02, 1, false),
+    getup: KA('landing', 0, .08, 1, false), win: KA('jump_trick', 0, 0, 1, false), ko: KA('damage_miss_loop', 0, .02, 1, false)
+  },
+  spinJump: true, downPitch: -1.45,
+  lines: ['Tu cognes mal.', 'L\'île est sous ma garde !'],
+  desc: 'Force brute. Lent à démarrer, frappes très lourdes.',
+  movesList: [['A', 'Combo de poings ×3'], ['A (en l\'air)', 'Vrille › Marteau'], ['↓ + A (en l\'air)', 'Foreuse'], ['X', 'Frappe sismique'], ['L1', 'Vol plané offensif'], ['R1', 'Charge poing'], ['L2', 'ULTIME : Météore']],
+  moves: {
+    A1: kHit('DIRECT', KA('jump_trick'), .4, 'A2', { t0: .1, t1: .22, dmg: 42, range: 2.4, arc: 140, kb: 3.2, stun: .36, spark: 1.2 }, 9),
+    A2: kHit('CROCHET', KA('jump_trick_02'), .44, 'A3', { t0: .12, t1: .26, dmg: 48, range: 2.5, arc: 160, kb: 4, stun: .4, spark: 1.3 }, 9),
+    A3: kHit('UPPERCUT', KA('springjump_loop'), .65, undefined, { t0: .2, t1: .36, dmg: 80, range: 2.7, arc: 150, kb: 4.5, up: 11, launch: true, spark: 2.4 }, 7),
+    AIR1: Object.assign(kHit('VRILLE', KA('jump_ball_loop'), .38, 'AIR2', { t0: .06, t1: .28, dmg: 36, range: 2.4, arc: 360, kb: 3, stun: .3, spark: 1 }, 6), { air: 'air' }),
+    AIR2: Object.assign(kHit('MARTEAU', KA('jump_trick_03'), .48, undefined, { t0: .12, t1: .32, dmg: 62, range: 2.6, arc: 180, kb: 4.5, spike: true, launch: true, spark: 2 }, 5), { air: 'air' }),
+    DIVE: { name: 'FOREUSE', air: 'air', anim: KA('jump_ball_loop'), dur: 3, noLandCancel: true,
+      upd(f, t, dt, opp, mv) { f.vx *= .9; f.vz *= .9; if (mv.landed) return; if (t > .12) f.vy = -28;
+        if (f.pos.y <= .01 && t > .13) { mv.landed = true; mv.dur = t + .4; f.anim(KA('landing'), { fade: .04 }); kQuake(f, 5); Combat.tryHit(f, opp, { dmg: 54, range: 3.4, arc: 360, kb: 5, launch: true, up: 8, spark: 2, ground: true }); } },
+      hits: [{ t0: .12, t1: 3, dmg: 56, range: 2, arc: 360, kb: 3, spike: true, launch: true, spark: 2, needFall: true }] },
+    X: { name: 'FRAPPE SISMIQUE', anim: KA('ph_astero_start', 0, .25, .7, false), dur: .75, cost: 12, air: 'ground',
+      ev: [{ t: .36, fn(f, opp) { kQuake(f, 8); Combat.tryHit(f, opp, { dmg: 58, range: 7, arc: 360, kb: 3, up: 9, launch: true, spark: 2, ground: true }); } }] },
+    L1: kDash('VOL PLANÉ', KA('jump_fall_loop'), 15, 20, { t0: .2, t1: .65, dmg: 58, range: 2.2, arc: 170, kb: 5, up: 7, launch: true, spark: 2, once: true }),
+    R1: kDash('CHARGE POING', KA('boost_loop'), 30, 32, { t0: .2, t1: .65, dmg: 96, range: 2.3, arc: 170, kb: 7, up: 9, launch: true, spark: 3, bg: true, once: true }),
+    ULT: { name: 'MÉTÉORE', anim: KA('springjump_loop'), dur: 2.4, cost: 100, air: 'both', ult: true, noGrav: true,
+      start(f, opp) { Sfx.play('ult'); f.invuln = 2.6; f.mvd = {}; Match.cur.startCinematic(f, opp, 2.4, 'orbit'); UI.shout('MÉTÉORE', f.ch.css); },
+      upd(f, t, dt, opp, mv) {
+        if (opp.state !== 'trapped' && !opp.ko && t < 1.4) Combat.trap(f, opp, 2);
+        if (t < 1) { f.vx = f.vz = 0; f.vy = (8 - f.pos.y) * 5; }
+        else if (!mv.done) { if (!mv.go) { mv.go = true; f.anim(KA('jump_ball_loop'), { fade: .03 }); } f.vx = (opp.pos.x - f.pos.x) * 8; f.vz = (opp.pos.z - f.pos.z) * 8; f.vy = -30;
+          if (f.pos.y <= opp.pos.y + .8) { mv.done = true; f.vx = f.vy = f.vz = 0; Combat.hitTrap(f, opp, { dmg: 290, spark: 3.6, launch: true, up: 15, kb: 10, noScale: true, bg: true }); kQuake(f, 13); G.flash = 1; } }
+        else { f.vx = f.vz = 0; }
+      },
+      end(f, opp) { if (opp && opp.state === 'trapped') opp.releaseTrap(); } }
+  }
+};
+const ROSTER = ['sonic', 'amy', 'shadow', 'knuckles'];
 
 'use strict';
 /* =====================================================================
@@ -2470,7 +2554,7 @@ const Game = {
     Showroom.mode = 'title'; Showroom.set('sonic', 'amy'); this.match = null; E.parts.length = 0;
     $('screen').innerHTML = `<div class="title-wrap"><div class="logo">SONIC<br>ULTIMATE STORM<small>ARENA BRAWL</small></div></div><div class="press">APPUIE SUR START</div><div class="hint">Zomani Gamepad · protocole ZOMANI_INPUT · Clavier : Entrée</div>`;
   },
-  goMain() {
+  goMain() { Sfx.wind(false);
     this.state = 'menu'; this.mode2P = false; CharSelect.hide(); Controls.hide(); UI.hudShow(false); UI.clearAll();
     Showroom.mode = 'title'; Showroom.set('sonic', 'amy');
     Menu.show({
@@ -2512,12 +2596,12 @@ const Game = {
   },
   pickStage(mode, picks) {
     CharSelect.hide(); this.state = 'menu';
-    const go = () => this.launch(mode, picks);
+    const go = () => { Arena.id = 'box'; Sfx.wind(false); this.launch(mode, picks); };
     Menu.show({
       title: 'ARÈNE', idx: 0, onBack: () => this.startFlow(mode),
       items: [
         { label: 'ARÈNE TEMPLATE', value: () => 'BOÎTE VIDE', desc: 'Une arène de test : grande boîte vide avec grille. D\'autres arènes arriveront.', onA: go },
-        { label: 'ARÈNE ???', value: () => 'BIENTÔT', dis: true },
+        { label: 'COLLINES VERDOYANTES', value: () => 'PLEIN AIR', desc: 'Prairie, rochers, arbres et vent.', onA: () => { Arena.id = 'hills'; Sfx.wind(true); this.launch(mode, picks); } },
         { label: 'ARÈNE ???', value: () => 'BIENTÔT', dis: true },
       ]
     });
