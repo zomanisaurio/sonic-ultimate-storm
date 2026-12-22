@@ -146,7 +146,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 
 </style>
 </head>
-<body>
+<body><div style="position:fixed;left:4px;bottom:4px;z-index:9999;background:#ffd400;color:#000;font:bold 14px sans-serif;padding:3px 8px;pointer-events:none">VERSION 3</div>
 <canvas id="gl"></canvas>
 <div id="ui">
   <div id="vig"></div>
@@ -831,7 +831,7 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (K1MAP[k]) { Input.k1[K1MAP[k]] = true; if (k.startsWith('arrow') || k === ' ' || k === 'backspace') e.preventDefault(); }
   if (K2MAP[e.code]) Input.k2[K2MAP[e.code]] = true;
-  if (window.Sfx) Sfx.resume();
+  if (typeof Sfx !== 'undefined') Sfx.resume();
 });
 window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
@@ -839,7 +839,7 @@ window.addEventListener('keyup', e => {
   if (K2MAP[e.code]) Input.k2[K2MAP[e.code]] = false;
 });
 window.addEventListener('blur', () => { Input.k1 = {}; Input.k2 = {}; });
-window.addEventListener('pointerdown', () => { if (window.Sfx) Sfx.resume(); });
+window.addEventListener('pointerdown', () => { if (typeof Sfx !== 'undefined') Sfx.resume(); });
 
 function readGamepad() {
   const out = { held: {}, mx: 0, my: 0, rx: 0, ry: 0, present: false };
