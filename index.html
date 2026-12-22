@@ -1391,7 +1391,131 @@ const CHARS = {
     }
   }
 };
-const ROSTER = ['sonic', 'amy'];
+
+/* ======================= SHADOW ======================= */
+const SA = (n, from, to, speed, loop) => An('shadow.qc_skeleton|' + n, from, to, speed, loop);
+const CHAOS = [1, .2, .25];
+function chaosSnap(n, next, o) {
+  return Object.assign({
+    name: 'CHAOS SNAP ' + n, anim: SA('chaossnap' + n, 0, .38, 1.1, false), dur: .4, cancel: .24, next,
+    upd(f, t) { setFwd(f, t < .18 ? 9 : 0); }
+  }, o);
+}
+CHARS.shadow = {
+  id: 'shadow', name: 'SHADOW', title: "La forme de vie ultime", glb: 'shadow', height: 2.0, hp: 1000, runSpeed: 9.3, jump: 11.8,
+  col: CHAOS, col2: [1, .8, .2], css: '#e5263a', css2: '#ffb3b8', portrait: 'Sh',
+  anim: {
+    idle: SA('idle'), walk: SA('walk'), run: SA('run'),
+    jump: SA('ball'), fall: SA('fall'), dash: SA('boost'),
+    guard: SA('squat', 1.0, 1.58, 1, false), charge: SA('squat', .4, 1.2, 1, false),
+    hurt: SA('damage', 0, .3, 1, false), launch: SA('damage', .25, .7, 1, false), down: SA('damage', .98, 1.0, 1, false),
+    getup: SA('damagereturn', 0, 1.0, 1.6, false), win: SA('idle'), ko: SA('damage', .98, 1.0, 1, false)
+  },
+  spinJump: true, downPitch: 0,
+  lines: ['Disparais.', 'Chaos Control !'],
+  desc: 'Téléportation et pouvoirs du Chaos. Contrôle et punition.',
+  movesList: [
+    ['A', 'Combo : Chaos Snap ×3'],
+    ['A (en l\'air)', 'Spin Attack › Homing Attack'],
+    ['↓ + A (en l\'air)', 'Piétinement'],
+    ['X', 'Lance du Chaos (projectile)'],
+    ['L1', 'Chaos Control (téléportation dans le dos)'],
+    ['R1', 'Air Boost (charge traversante)'],
+    ['L2', 'ULTIME : Chaos Blast'],
+  ],
+  moves: {
+    A1: chaosSnap(1, 'A2', { hits: [{ t0: .1, t1: .22, dmg: 36, range: 2.4, arc: 140, kb: 3, stun: .34, spark: 1 }] }),
+    A2: chaosSnap(2, 'A3', { hits: [{ t0: .1, t1: .22, dmg: 40, range: 2.5, arc: 150, kb: 3.5, stun: .38, spark: 1.2 }] }),
+    A3: chaosSnap(3, undefined, { dur: .55, cancel: undefined, hits: [{ t0: .14, t1: .3, dmg: 64, range: 2.8, arc: 160, kb: 5, up: 10, launch: true, spark: 2 }] }),
+    AIR1: {
+      name: 'SPIN ATTACK', air: 'air', anim: SA('ball'), dur: .36, cancel: .22, next: 'AIR2',
+      hits: [{ t0: .05, t1: .26, dmg: 32, range: 2.4, arc: 360, kb: 3, stun: .3, spark: 1 }],
+      upd(f, t, dt) { f.rig.pitch += dt * 28; f.vy = Math.max(f.vy, 1.5); },
+      end(f) { f.rig.pitch = 0; }
+    },
+    AIR2: {
+      name: 'HOMING ATTACK', air: 'air', anim: SA('homingattack', 0, .79, 1.6, false), dur: .48,
+      hits: [{ t0: .1, t1: .34, dmg: 52, range: 2.7, arc: 200, kb: 4.5, spike: true, launch: true, spark: 2 }],
+      upd(f, t, dt, opp) { steer(f, opp, 10, dt); setFwd(f, t < .3 ? 11 : 0); }
+    },
+    DIVE: {
+      name: 'PIÉTINEMENT', air: 'air', anim: SA('stomploop'), dur: 3, noLandCancel: true,
+      upd(f, t, dt, opp, mv) {
+        f.vx *= .9; f.vz *= .9;
+        if (mv.landed) return;
+        if (t > .12) f.vy = -28;
+        if (f.pos.y <= 0.01 && t > .13) {
+          mv.landed = true; mv.dur = t + .4; f.vx = f.vz = 0; f.anim(SA('stompland', 0, .46, 1.3, false), { fade: .04 });
+          FX.shock(f.pos.x, f.pos.z, 5, CHAOS); FX.dust(f.pos.x, 0, f.pos.z, 14, 1); G.shake = Math.max(G.shake, .5); Sfx.play('smash');
+          Combat.tryHit(f, opp, { dmg: 48, range: 3.4, arc: 360, kb: 5, launch: true, up: 8, spark: 2, ground: true });
+        }
+      },
+      hits: [{ t0: .12, t1: 3, dmg: 52, range: 1.9, arc: 360, kb: 3, spike: true, launch: true, spark: 2, needFall: true }]
+    },
+    X: {
+      name: 'LANCE DU CHAOS', anim: SA('chaosspearground', 0, 1.12, 1.7, false), dur: .66, cost: 10, air: 'both',
+      start(f) { if (f.pos.y > .01) f.anim(SA('chaosspearair', 0, 1.12, 1.7, false), { fade: .04 }); },
+      ev: [{
+        t: .32, fn(f, opp) {
+          const p = f.bonePos('Hand_R') || [f.pos.x, f.pos.y + 1.2, f.pos.z]; Sfx.play('proj');
+          let dx = fwdOf(f.yaw)[0], dz = fwdOf(f.yaw)[1], dy = 0;
+          if (opp) { dx = opp.pos.x - p[0]; dz = opp.pos.z - p[2]; dy = opp.pos.y + 1 - p[1]; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; }
+          Match.cur.spawnProj({ owner: f, x: p[0], y: p[1], z: p[2], vx: dx * 22, vy: dy * 22, vz: dz * 22, r: .7, life: 1.8, turn: .6, kind: 'spear', col: CHAOS, hit: { dmg: 46, kb: 4, stun: .48, spark: 1.6 } });
+        }
+      }],
+      upd(f, t, dt, opp) { steer(f, opp, 12, dt); f.vx *= .85; f.vz *= .85; if (f.pos.y > .01) f.vy = Math.max(f.vy, -1.5); }
+    },
+    L1: {
+      name: 'CHAOS CONTROL', anim: SA('chaoscontrolstart', 0, 1.5, 3, false), dur: .8, cost: 25, air: 'both',
+      start(f) { Sfx.play('charge'); },
+      ev: [{
+        t: .3, fn(f, opp) {
+          if (!opp) return;
+          FX.shock(f.pos.x, f.pos.z, 3, CHAOS, f.pos.y);
+          const [dx, dz] = dirTo(f, opp);
+          f.pos.x = opp.pos.x + dx * 1.6; f.pos.z = opp.pos.z + dz * 1.6; f.pos.y = opp.pos.y; f.yaw = Math.atan2(-dx, -dz);
+          FX.shock(f.pos.x, f.pos.z, 3, [1, 1, 1], f.pos.y); G.flash = .4; G.flashCol = '#f88'; Sfx.play('dash');
+          f.anim(SA('chaossnap3', 0, .42, 1.2, false), { fade: .03 });
+        }
+      }],
+      upd(f) { f.vx = f.vz = f.vy = 0; }, noGrav: true,
+      hits: [{ t0: .42, t1: .56, dmg: 72, range: 2.6, arc: 200, kb: 5, up: 9, launch: true, spark: 2.4, bg: true }]
+    },
+    R1: {
+      name: 'AIR BOOST', anim: SA('airboost'), dur: .95, cost: 30, air: 'both', noGrav: true,
+      start(f) { Sfx.play('boost'); f.glowAmt = 1; },
+      upd(f, t, dt, opp) {
+        if (t < .18) { f.vx = f.vz = 0; f.vy = .5; steer(f, opp, 12, dt); FX.aura(f.pos.x, f.pos.y, f.pos.z, CHAOS, 2); }
+        else if (t < .7) { setFwd(f, 36); f.vy = Math.max(f.vy, 0); FX.speed(f.pos.x, f.pos.y, f.pos.z, Math.sin(f.yaw), Math.cos(f.yaw), CHAOS, 3); }
+        else { f.vx *= .8; f.vz *= .8; f.glowAmt = 0; }
+      },
+      hits: [{ t0: .2, t1: .72, dmg: 86, range: 2.3, arc: 170, kb: 6.5, up: 8.5, launch: true, spark: 3, bg: true, once: true }],
+      end(f) { f.glowAmt = 0; }
+    },
+    ULT: {
+      name: 'CHAOS BLAST', anim: SA('chaosblaststart', 0, 1.38, 1, false), dur: 3.4, cost: 100, air: 'both', ult: true, noGrav: true,
+      start(f, opp) {
+        Sfx.play('ult'); G.flash = 1; G.flashCol = '#f66'; f.invuln = 3.4; f.glowAmt = 1.2; f.mvd = {};
+        Match.cur.startCinematic(f, opp, 3.4, 'orbit'); UI.shout('CHAOS BLAST', f.ch.css);
+      },
+      upd(f, t, dt, opp, mv) {
+        f.vx = f.vz = f.vy = 0;
+        if (t < 2.4) {
+          if (opp.state !== 'trapped' && !opp.ko) Combat.trap(f, opp, 3);
+          FX.aura(f.pos.x, f.pos.y, f.pos.z, CHAOS, 4);
+          const tick = Math.floor(t / .2);
+          if (tick !== mv.lastTick) { mv.lastTick = tick; FX.shock(f.pos.x, f.pos.z, 2 + t * 3, CHAOS); if (t > 1.3) Combat.hitTrap(f, opp, { dmg: 26, spark: 1.2, noScale: true, trap: true, kb: 0 }); }
+          if (t > 1.38 && !mv.loop) { mv.loop = true; f.anim(SA('chaosblastloop'), { fade: .05 }); }
+        } else if (!mv.done) {
+          mv.done = true; Combat.hitTrap(f, opp, { dmg: 150, spark: 3.6, launch: true, up: 15, kb: 10, noScale: true, bg: true });
+          FX.shock(f.pos.x, f.pos.z, 14, CHAOS); FX.shock(f.pos.x, f.pos.z, 9, [1, 1, 1]); G.shake = 1.5; G.flash = 1; Sfx.play('smash');
+        }
+      },
+      end(f, opp) { f.glowAmt = 0; if (opp && opp.state === 'trapped') opp.releaseTrap(); }
+    }
+  }
+};
+const ROSTER = ['sonic', 'amy', 'shadow'];
 
 'use strict';
 /* =====================================================================
@@ -1936,12 +2060,16 @@ class Match {
         p.vx = nx / nl * sp; p.vy = ny / nl * sp; p.vz = nz / nl * sp;
       }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.kind === 'spear') {
+        for (let s = 0; s < 4; s++) E.emit({ x: p.x - p.vx * s * .02, y: p.y - p.vy * s * .02, z: p.z - p.vz * s * .02, tile: E.ATLAS.circle, size0: .9 - s * .18, size1: .3, life: .07, c0: [1, .85 - s * .2, .2, 1], c1: [1, .1, .1, 0] });
+      } else {
       E.emit({ x: p.x, y: p.y, z: p.z, tile: E.ATLAS.heart, size0: 1.0, size1: 1.0, life: .04, c0: [1, .4, .7, 1], c1: [1, .4, .7, 1], add: false, rot: Math.sin(p.t * 8) * .25 });
       E.emit({ x: p.x, y: p.y, z: p.z, tile: E.ATLAS.circle, size0: 1.8, size1: 1.8, life: .04, c0: [1, .45, .75, .6], c1: [1, .45, .75, .6] });
       if (Math.random() < .6) E.emit({ x: p.x, y: p.y, z: p.z, vy: 1, tile: E.ATLAS.heart, size0: .35, size1: .1, life: .35, c0: [1, .5, .8, .9], c1: [1, .5, .8, 0], rot: Math.random() * 2 - 1 });
+      }
       if (tgt && !tgt.isInvulnerable() && Math.hypot(tgt.pos.x - p.x, tgt.pos.y + 1 - p.y, tgt.pos.z - p.z) < p.r + .6) {
         const r = Combat.applyHit(p.owner, tgt, Object.assign({ arc: 360, range: 99 }, p.hit));
-        FX.hearts(p.x, p.y + 1.5, p.z, 6, .8); rm = true;
+        if (p.kind === 'heart') FX.hearts(p.x, p.y + 1.5, p.z, 6, .8); rm = true;
       }
       if (p.t > p.life || Math.abs(p.x) > ARENA || Math.abs(p.z) > ARENA || p.y < 0 || p.y > WALL_H) { rm = true; FX.spark(p.x, Math.max(.2, p.y), p.z, p.col, .6); }
       if (rm) this.projs.splice(i, 1);
@@ -2315,7 +2443,7 @@ const Game = {
     return new Promise(res => {
       const box = document.createElement('label');
       box.style.cssText = 'display:block;margin-top:16px;padding:14px 20px;border:2px solid currentColor;border-radius:10px;cursor:pointer;pointer-events:auto;text-align:center';
-      box.textContent = 'Choisir sonic.glb et amy.glb (dossier Fighters)';
+      box.textContent = 'Choisir ' + ROSTER.map(id => CHARS[id].glb + '.glb').join(', ') + ' (dossier Fighters)';
       const inp = document.createElement('input');
       inp.type = 'file'; inp.multiple = true; inp.accept = '.glb'; inp.style.display = 'none';
       inp.onchange = () => { for (const f of inp.files) this.picked[f.name.toLowerCase()] = f; box.remove(); res(); };
