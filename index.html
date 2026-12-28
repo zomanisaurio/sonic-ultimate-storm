@@ -145,6 +145,8 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .badge { position: absolute; bottom: 2%; right: 2%; font-size: calc(var(--u) * 1.3); opacity: .6; }
 
 </style>
+<style>.menu{max-height:96vh;overflow-y:auto;pointer-events:auto}
+@media (max-height:520px){.menu h2{font-size:17px;margin:0 0 4px}.menu .item{padding-top:3px!important;padding-bottom:3px!important;margin:2px 0!important;font-size:13px!important}.menu .desc{display:none}}</style>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -2088,8 +2090,8 @@ class Match {
     else if (this.phase === 'over') { }
     // simulation
     for (const f of this.fighters) {
-      const opp = f === a ? b : a;
-      if (this.phase === 'intro' || (this.phase === 'ready' && f.state !== 'pose')) { f.vx = f.vz = 0; f.anim(f.ch.anim.idle); f.rig.pitch = 0; if (this.phase === 'intro') f.yaw = f === a ? Math.PI : 0; }
+      const opp = this.foe(f);
+      if (this.phase === 'intro' || (this.phase === 'ready' && f.state !== 'pose')) { f.vx = f.vz = 0; f.anim(f.ch.anim.idle); f.rig.pitch = 0; if (this.phase === 'intro') f.yaw = f.slot ? 0 : Math.PI; }
       else f.update(dt, opp, this);
     }
     if (this.phase === 'ready' || this.phase === 'intro') for (const f of this.fighters) { f.physics(dt); }
@@ -2116,7 +2118,7 @@ class Match {
     };
     const live = this.phase === 'fight' || this.phase === 'ko';
     for (const f of this.fighters) {
-      const opp = f === a ? b : a;
+      const opp = this.foe(f);
       if (!live) { f.in.p = {}; f.in.h = {}; f.in.dx = f.in.dz = f.in.mag = 0; continue; }
       if (f.ctl === 'human') hum(f, f.slot === 0 ? Input.p1 : Input.p2);
       else if (f.ctl === 'dummy') { f.in.p = {}; f.in.h = { B: this.dummy === 'guard' }; f.in.dx = f.in.dz = f.in.mag = 0; if (this.dummy === 'cpu') aiControl(f, opp, dt, this, this.diff); }
@@ -2137,7 +2139,7 @@ class Match {
   updateProjs(dt) {
     const [a, b] = this.fighters;
     for (let i = this.projs.length - 1; i >= 0; i--) {
-      const p = this.projs[i]; p.t += dt; const tgt = p.owner === a ? b : a; let rm = false;
+      const p = this.projs[i]; p.t += dt; const tgt = this.foe(p.owner); let rm = false;
       if (p.turn && tgt && !tgt.ko) {
         const sp = Math.hypot(p.vx, p.vy, p.vz), dx = tgt.pos.x - p.x, dy = tgt.pos.y + 1 - p.y, dz = tgt.pos.z - p.z, l = Math.hypot(dx, dy, dz) || 1;
         const k = Math.min(1, p.turn * dt); let nx = p.vx / sp + (dx / l - p.vx / sp) * k, ny = p.vy / sp + (dy / l - p.vy / sp) * k, nz = p.vz / sp + (dz / l - p.vz / sp) * k; const nl = Math.hypot(nx, ny, nz) || 1;
@@ -2201,7 +2203,7 @@ class Match {
   }
   /* ---------- caméra ---------- */
   updateCamera(dt) {
-    const [a, b] = this.fighters, c = this.cam, cam = E.cam;
+    const a = this.fighters.find(f => f.slot === 0 && !f.ko) || this.fighters[0], b = this.foe(a), c = this.cam, cam = E.cam;
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || .01, ux = dx / d, uz = dz / d;
     let eye, tgt, fov = 58;
     const follow = (this.cfg.cam === 'follow');
@@ -2724,7 +2726,7 @@ boot.onclick = e => { if (e.target.closest('label')) return; boot.remove(); Sfx.
 /* ===== Green Hill ===== */
 const sky = document.createElement('div');
 sky.style.cssText = 'position:fixed;inset:0;display:none;background:#0090f8 url(images/ghz-background.gif) repeat-x 0 0/auto 85%;image-rendering:pixelated';
-const cvs = document.querySelector('canvas'); cvs.before(sky); if (getComputedStyle(cvs).position === 'static') cvs.style.position = 'relative';
+const cvs = document.querySelector('canvas'); cvs.before(sky);
 const POOLS = [[-11, -10, 4], [11, 10, 4], [12, -11, 3], [-12, 11, 3]];
 let GH;
 function buildGH() {
@@ -2749,6 +2751,7 @@ Arena.draw = function () {
   E.drawStatic(GH.fl, null, o); E.drawStatic(GH.loop, null, o); E.drawStatic(GH.water, null);
 };
 
+Fighter.prototype.bonePos = () => null;
 /* ===== bots plus durs ===== */
 Object.assign(AI_DIFF[0], { react: .3, guard: .45, subst: .2, aggr: .9, spec: .6 });
 Object.assign(AI_DIFF[1], { react: .16, guard: .72, subst: .6, aggr: 1.3, spec: .9 });
@@ -2759,21 +2762,37 @@ aiControl = function (f, opp, dt, M, lv) { oldAI(f, opp, dt, M, lv); if (!opp ||
   if ((opp.state === 'down' || opp.state === 'getup') && d > 3) { f.in.dx = (opp.pos.x - f.pos.x) / d; f.in.dz = (opp.pos.z - f.pos.z) / d; f.in.mag = 1; }
   if (lv && opp.state === 'attack' && opp.mv && opp.mv.t > opp.mv.def.dur * .65 && d < 3.2 && Math.random() < .25 * lv) { f.in.h.B = false; f.in.p.A = true; } };
 
-/* ===== équipe (relais 2 contre 2) ===== */
-function choose(title, cb) { Menu.show({ title, center: true, idx: 0, onBack: () => Game.goMain(), items: ROSTER.map(id => ({ label: CHARS[id].name, onA: () => cb(id) })) }); Game.state = 'menu'; }
-const oldEnd = Match.prototype.endRound, oldNext = Match.prototype.nextRound;
-Match.prototype.endRound = function () { const r = this.cfg.res; if (r) { const w = this.koWinner; this.maxWins = w && !r[1 - w.slot] ? 1 : 9; if (!w && !r[0] && !r[1]) this.maxWins = 1; } oldEnd.call(this); };
-Match.prototype.nextRound = function () {
-  const r = this.cfg.res; if (!r || this.matchDone) return oldNext.call(this);
-  const w = this.roundWinner, keep = w && [w.hp, w.en];
-  for (const s of w ? [1 - w.slot] : [0, 1]) if (r[s]) { this.fighters[s] = new Fighter(s, r[s], s ? this.cfg.p2ctl : this.cfg.p1ctl); r[s] = null; UI.toast(this.fighters[s].ch.name + ' ENTRE EN JEU'); }
-  this.wins = [0, 0]; this.startRound(false); if (w) { w.hp = keep[0]; w.en = keep[1]; }
+/* ===== équipe : 2 contre 2 simultané ===== */
+function pickTwo(l1, l2, done, back) { Menu.hide(); Game.state = 'select'; CharSelect.show({ steps: [{ key: 'p1', label: l1 }, { key: 'p2', label: l2 }], onBack: back, onDone: done }); }
+function choose(title, cb) { Menu.hide(); Game.state = 'select'; CharSelect.show({ steps: [{ key: 'p1', label: title }], onBack: () => Game.goMain(), onDone: p => { CharSelect.hide(); Game.state = 'menu'; cb(p.p1); } }); }
+function teamFlow() { pickTwo('JOUEUR 1', 'PARTENAIRE', us => pickTwo('ADVERSAIRE 1', 'ADVERSAIRE 2', them => Game.pickStage('equipe', { p1: us.p1, p2: them.p1, ally: us.p2, foe: them.p2 }), teamFlow), () => Game.goMain()); }
+const oldLaunch = Game.launch;
+Game.launch = function (mode, picks) {
+  const old = document.getElementById('mates'); if (old) old.remove();
+  if (mode !== 'equipe') return oldLaunch.call(this, mode, picks);
+  oldLaunch.call(this, 'solo', picks); const m = this.match; m.mode = m.cfg.mode = 'equipe'; this.lastCfg = Object.assign({}, m.cfg, { team: [picks.ally, picks.foe] }); addMates(m, this.lastCfg.team);
 };
-function teamFlow() { choose('TON 1er COMBATTANT', a => choose('TON PARTENAIRE', b => {
-  const foes = ROSTER.filter(i => i !== a && i !== b); while (foes.length < 2) foes.push(a);
-  Arena.id = 'hills'; Game.launch('cpu', { p1: a, p2: foes[0] });
-  const cfg = Game.match.cfg; cfg.p1ctl = 'human'; cfg.res = [b, foes[1]]; Game.match.fighters[0] = new Fighter(0, a, 'human'); Game.match.startRound(true);
-  Game.lastCfg = Object.assign({}, cfg, { res: null, mode: 'solo' }); })); }
+const oldStartMatch = Game.startMatch;
+Game.startMatch = function (cfg) { const old = document.getElementById('mates'); if (old) old.remove(); oldStartMatch.call(this, cfg); if (cfg.team) addMates(this.match, cfg.team); };
+function addMates(m, t) { m.fighters.push(new Fighter(0, t[0], 'cpu'), new Fighter(1, t[1], 'cpu')); m.startRound(true);
+  const d = document.createElement('div'); d.id = 'mates'; d.style.cssText = 'position:fixed;top:17%;left:2%;right:2%;display:flex;justify-content:space-between;pointer-events:none;z-index:5;color:#fff;font:bold 12px sans-serif;text-shadow:0 1px 2px #000';
+  d.innerHTML = [2, 3].map(i => `<div style="width:22%">${m.fighters[i].ch.name}<div style="height:7px;background:#0008"><div id="mhp${i}" style="height:100%;width:100%;background:${i === 2 ? '#4da0ff' : '#ff6464'}"></div></div></div>`).join(''); document.body.appendChild(d); }
+Match.prototype.foe = function (f) { let best = null, bd = 1e9; for (const o of this.fighters) { if (o.slot === f.slot) continue; const d = Math.hypot(o.pos.x - f.pos.x, o.pos.z - f.pos.z) + (o.ko ? 1e6 : 0); if (d < bd) { bd = d; best = o; } } return best; };
+const oldRound = Match.prototype.startRound;
+Match.prototype.startRound = function (first) { oldRound.call(this, first); const [a, b, c, d] = this.fighters; if (c) { a.reset(-3, 8, Math.PI); c.reset(3, 8, Math.PI); b.reset(3, -8, 0); d.reset(-3, -8, 0); } };
+const oldKO = Match.prototype.onKO;
+Match.prototype.onKO = function (tgt, att, h) {
+  if (tgt.ko || !this.fighters.some(f => f !== tgt && f.slot === tgt.slot && !f.ko)) return oldKO.call(this, tgt, att, h);
+  tgt.ko = true; tgt.state = 'ko'; tgt.mv = null; tgt.vy = 6; tgt.anim(tgt.ch.anim.launch, { restart: true }); Sfx.play('ko'); UI.toast(tgt.ch.name + ' EST K.O.');
+};
+const oldTime = Match.prototype.timeUp;
+Match.prototype.timeUp = function () { oldTime.call(this); if (this.fighters.length < 4) return; const s = [0, 0]; for (const f of this.fighters) s[f.slot] += Math.max(0, f.hp) / f.maxHp; this.koWinner = s[0] > s[1] ? this.fighters[0] : s[1] > s[0] ? this.fighters[1] : null; };
+const oldPush = Match.prototype.pushApart;
+Match.prototype.pushApart = function () { const all = this.fighters; if (all.length < 4) return oldPush.call(this); for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) if (!all[i].ko && !all[j].ko) oldPush.call({ fighters: [all[i], all[j]] }); };
+const oldHud = UI.hudUpdate;
+UI.hudUpdate = function (m) { oldHud.call(this, m); for (const i of [2, 3]) { const f = m.fighters[i], e = document.getElementById('mhp' + i); if (f && e) e.style.width = Math.max(0, f.hp / f.maxHp * 100) + '%'; } };
+const oldMain = Game.goMain;
+Game.goMain = function () { const d = document.getElementById('mates'); if (d) d.remove(); oldMain.call(this); };
 
 /* ===== en ligne (P2P, synchro des commandes) ===== */
 const Net = { on: false };
