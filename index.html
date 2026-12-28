@@ -146,7 +146,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 
 </style>
 </head>
-<body><div style="position:fixed;left:4px;bottom:4px;z-index:9999;background:#ffd400;color:#000;font:bold 14px sans-serif;padding:3px 8px;pointer-events:none">VERSION 3</div>
+<body>
 <canvas id="gl"></canvas>
 <div id="ui">
   <div id="vig"></div>
@@ -160,7 +160,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   <div id="screen"></div>
 </div>
 <div id="loading"><h1>CHARGEMENT…</h1><div class="bar"><div id="lbar"></div></div><small>Décodage des modèles 3D</small></div>
-<script src="zgos-capture.js"></script>
+
 <script>
 'use strict';
 /* =====================================================================
@@ -285,7 +285,7 @@ void main(){
 
   E.init = function (cv) {
     canvas = cv;
-    gl = cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    gl = cv.getContext('webgl2', { antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('WebGL2 indisponible');
     E.gl = gl;
     progs.skin = compile(SKIN_VS, SKIN_FS);
@@ -425,7 +425,7 @@ void main(){
     E.bg = [r, g, b];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(r, g, b, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clearColor(r, g, b, E.clearA === undefined ? 1 : E.clearA); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   };
 
   const IDM = m4();
@@ -2700,6 +2700,136 @@ const Game = {
   }
 })();
 
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+/* ===== démarrage, musiques, sons ===== */
+const Music = { t: {}, cur: null, play(n) { if (this.cur === n) return; if (this.cur) this.t[this.cur].pause(); this.cur = n;
+  const a = this.t[n] || (this.t[n] = Object.assign(new Audio('music/' + n + '.mp3'), { loop: true, volume: .45 })); a.currentTime = 0; a.play().catch(() => { this.cur = null; }); } };
+let AC, NB;
+function snd(freq, dur, gain, q, to) { if (!AC) return; const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime;
+  s.buffer = NB; f.type = 'bandpass'; f.Q.value = q || 1; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(to || freq, t + dur);
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(f); f.connect(g); g.connect(AC.destination); s.start(t, Math.random() * .3, dur); }
+let groundTex = null;
+async function setGround(blob) { const cv = document.createElement('canvas'); cv.width = cv.height = 512; cv.getContext('2d').drawImage(await createImageBitmap(blob), 0, 0, 512, 512); groundTex = E.makeTexFromCanvas(cv, true, true); }
+const boot = document.createElement('div');
+boot.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#1a1aa8;color:#fff;font:bold 22px sans-serif;display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center';
+boot.innerHTML = '<div>TOUCHER POUR COMMENCER</div><label style="font-size:14px;border:1px solid;padding:10px">Sol introuvable ? Choisir ground.jpg<input type="file" accept="image/*" hidden></label>';
+document.body.appendChild(boot);
+fetch('images/ground.jpg').then(r => r.blob()).then(setGround).then(() => boot.querySelector('label').remove()).catch(() => {});
+boot.querySelector('input').onchange = e => setGround(e.target.files[0]);
+boot.onclick = e => { if (e.target.closest('label')) return; boot.remove(); Sfx.resume(); AC = new AudioContext(); NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+  const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; Sfx.play('ok'); Music.play('Menu'); };
+
+/* ===== Green Hill ===== */
+const sky = document.createElement('div');
+sky.style.cssText = 'position:fixed;inset:0;display:none;background:#0090f8 url(images/ghz-background.gif) repeat-x 0 0/auto 85%;image-rendering:pixelated';
+const cvs = document.querySelector('canvas'); cvs.before(sky); if (getComputedStyle(cvs).position === 'static') cvs.style.position = 'relative';
+const POOLS = [[-11, -10, 4], [11, 10, 4], [12, -11, 3], [-12, 11, 3]];
+let GH;
+function buildGH() {
+  const A = ARENA, fl = [], water = [], loop = [], W = [1, 1, 1, 1];
+  const uv = (u, v, w, h) => [[u, v], [u + w, v], [u + w, v + h], [u, v + h]];
+  for (let x = -A; x < A; x += 4) for (let z = -A; z < A; z += 4) fl.push({ p: [[x, 0, z], [x + 4, 0, z], [x + 4, 0, z + 4], [x, 0, z + 4]], uv: uv(0, 0, .75, .75), c: W });
+  for (const [x, z, r] of POOLS) for (let i = 0; i < 18; i++) { const a = i / 18 * TAU, b = (i + 1) / 18 * TAU, k = i % 2 ? [.1, .55, .95, 1] : [.25, .68, 1, 1];
+    water.push({ p: [[x, .03, z], [x + Math.cos(a) * r, .03, z + Math.sin(a) * r], [x + Math.cos(b) * r, .03, z + Math.sin(b) * r], [x, .03, z]], c: k }); }
+  for (const [cx, cz] of [[-9, -A - 5], [9, -A - 5], [A + 6, 0], [-A - 6, 0]]) { const side = Math.abs(cx) > A;
+    for (let i = 0; i < 28; i++) { const P = (j, off) => { const a = j / 28 * TAU, s = Math.sin(a) * 5, y = 5.2 - Math.cos(a) * 5, w = off + j / 28 * 2.4 - 1.2; return side ? [cx + w, y, cz + s] : [cx + s, y, cz + w]; };
+      const k = i % 2 ? W : [.7, .7, .7, 1]; loop.push({ p: [P(i, -1), P(i + 1, -1), P(i + 1, 1), P(i, 1)], uv: uv(0, i % 4 / 4, .25, .25), c: k }); } }
+  GH = { fl: E.quadMesh(fl), water: E.quadMesh(water), loop: E.quadMesh(loop) };
+}
+const oldDraw = Arena.draw;
+Arena.draw = function () {
+  const gh = this.id === 'hills'; sky.style.display = gh ? 'block' : 'none';
+  if (!gh) return oldDraw.call(this);
+  if (!GH) buildGH();
+  E.clearA = 0; E.clear(0, 0, 0); E.clearA = 1;
+  const c = Match.cur && Match.cur.cam; if (c) sky.style.backgroundPositionX = (Math.atan2(c.target[0] - c.eye[0], c.target[2] - c.eye[2]) * 500 | 0) + 'px';
+  const o = { tex: groundTex }; if (!groundTex) delete o.tex;
+  E.drawStatic(GH.fl, null, o); E.drawStatic(GH.loop, null, o); E.drawStatic(GH.water, null);
+};
+
+/* ===== bots plus durs ===== */
+Object.assign(AI_DIFF[0], { react: .3, guard: .45, subst: .2, aggr: .9, spec: .6 });
+Object.assign(AI_DIFF[1], { react: .16, guard: .72, subst: .6, aggr: 1.3, spec: .9 });
+Object.assign(AI_DIFF[2], { react: .06, guard: .92, subst: .9, aggr: 1.8, spec: 1 });
+const oldAI = aiControl;
+aiControl = function (f, opp, dt, M, lv) { oldAI(f, opp, dt, M, lv); if (!opp || M.phase !== 'fight') return;
+  const d = Math.hypot(opp.pos.x - f.pos.x, opp.pos.z - f.pos.z);
+  if ((opp.state === 'down' || opp.state === 'getup') && d > 3) { f.in.dx = (opp.pos.x - f.pos.x) / d; f.in.dz = (opp.pos.z - f.pos.z) / d; f.in.mag = 1; }
+  if (lv && opp.state === 'attack' && opp.mv && opp.mv.t > opp.mv.def.dur * .65 && d < 3.2 && Math.random() < .25 * lv) { f.in.h.B = false; f.in.p.A = true; } };
+
+/* ===== équipe (relais 2 contre 2) ===== */
+function choose(title, cb) { Menu.show({ title, center: true, idx: 0, onBack: () => Game.goMain(), items: ROSTER.map(id => ({ label: CHARS[id].name, onA: () => cb(id) })) }); Game.state = 'menu'; }
+const oldEnd = Match.prototype.endRound, oldNext = Match.prototype.nextRound;
+Match.prototype.endRound = function () { const r = this.cfg.res; if (r) { const w = this.koWinner; this.maxWins = w && !r[1 - w.slot] ? 1 : 9; if (!w && !r[0] && !r[1]) this.maxWins = 1; } oldEnd.call(this); };
+Match.prototype.nextRound = function () {
+  const r = this.cfg.res; if (!r || this.matchDone) return oldNext.call(this);
+  const w = this.roundWinner, keep = w && [w.hp, w.en];
+  for (const s of w ? [1 - w.slot] : [0, 1]) if (r[s]) { this.fighters[s] = new Fighter(s, r[s], s ? this.cfg.p2ctl : this.cfg.p1ctl); r[s] = null; UI.toast(this.fighters[s].ch.name + ' ENTRE EN JEU'); }
+  this.wins = [0, 0]; this.startRound(false); if (w) { w.hp = keep[0]; w.en = keep[1]; }
+};
+function teamFlow() { choose('TON 1er COMBATTANT', a => choose('TON PARTENAIRE', b => {
+  const foes = ROSTER.filter(i => i !== a && i !== b); while (foes.length < 2) foes.push(a);
+  Arena.id = 'hills'; Game.launch('cpu', { p1: a, p2: foes[0] });
+  const cfg = Game.match.cfg; cfg.p1ctl = 'human'; cfg.res = [b, foes[1]]; Game.match.fighters[0] = new Fighter(0, a, 'human'); Game.match.startRound(true);
+  Game.lastCfg = Object.assign({}, cfg, { res: null, mode: 'solo' }); })); }
+
+/* ===== en ligne (P2P, synchro des commandes) ===== */
+const Net = { on: false };
+const oldFill = fillPad; let raw = [{}, 0, 0];
+fillPad = function (pad, h, mx, my, rx, ry) { if (pad === Input.p1) raw = [Object.assign({}, h), mx, my]; oldFill(pad, h, mx, my, rx, ry); };
+const note = t => UI.toast(t);
+function netStart(p1, p2) { Object.assign(Net, { on: true, f: 0, acc: 0, mine: {}, their: {}, sent: -1, seed: 1 }); for (let i = 0; i < 4; i++) Net.mine[i] = Net.their[i] = [{}, 0, 0];
+  Arena.id = 'hills'; Game.launch('versus2', { p1, p2 }); }
+function online() {
+  if (!window.Peer) return note('PAS DE CONNEXION INTERNET');
+  const wire = (c, me) => { Net.c = c; c.on('data', d => {
+    if (d.hi) { netStart(me, d.hi); c.send({ go: [me, d.hi] }); } else if (d.go) netStart(...d.go);
+    else if (d.i) Net.their[d.f] = d.i; else if (d.s && Game.match) d.s.forEach((v, k) => { const f = Game.match.fighters[k]; [f.hp, f.en, f.pos.x, f.pos.z] = v; }); });
+    c.on('close', () => { Net.on = false; note('JOUEUR DÉCONNECTÉ'); Game.match = null; Game.goMain(); }); };
+  const host = h => choose('TON COMBATTANT', me => {
+    if (h) { const code = String(1000 + Math.random() * 9000 | 0); const p = new Peer('ssu-' + code); p.on('open', () => Menu.show({ title: 'CODE : ' + code, center: true, idx: 0, items: [{ label: 'ANNULER', onA: () => { p.destroy(); Game.goMain(); } }] })); p.on('connection', c => wire(c, me)); p.on('error', e => note(e.type)); }
+    else { const code = prompt('Code de la partie ?'); if (!code) return Game.goMain(); const p = new Peer(); p.on('open', () => { const c = p.connect('ssu-' + code.trim()); wire(c, me); c.on('open', () => c.send({ hi: me })); }); p.on('error', e => note(e.type)); } });
+  Menu.show({ title: 'EN LIGNE', center: true, idx: 0, onBack: () => Game.goMain(), items: [{ label: 'CRÉER UNE PARTIE', onA: () => host(true) }, { label: 'REJOINDRE', onA: () => host(false) }] });
+}
+
+/* ===== branchements ===== */
+const oldShow = Menu.show;
+Menu.show = function (o) {
+  if (o.title === 'MENU PRINCIPAL' && !o.items.some(i => i.label === 'ÉQUIPE 2 VS 2')) o.items.splice(2, 0, { label: 'ÉQUIPE 2 VS 2', onA: teamFlow }, { label: 'EN LIGNE (P2P)', onA: online });
+  if (o.title === 'ARÈNE') Object.assign(o.items[1], { label: 'GREEN HILL', desc: 'Bassins et loopings.' });
+  return oldShow.apply(this, arguments);
+};
+const prev = new Map(); let stepT = 0;
+const oldUpdate = Game.update;
+Game.update = function (dt) {
+  if (Net.on && this.state === 'fight' && this.match) {
+    Input.poll(false); const m = this.match, host = m.fighters && Net.c.peer && !Net.c.peer.startsWith('ssu-');
+    Net.acc = Math.min(Net.acc + dt, .2);
+    while (Net.acc >= 1 / 60) {
+      if (Net.sent < Net.f + 4) { Net.sent = Net.f + 4; Net.mine[Net.sent] = raw.slice(); Net.c.send({ f: Net.sent, i: Net.mine[Net.sent] }); }
+      const a = Net.mine[Net.f], b = Net.their[Net.f]; if (!a || !b) break;
+      const [h, g] = host ? [a, b] : [b, a]; oldFill(Input.p1, h[0], h[1], h[2], 0, 0); oldFill(Input.p2, g[0], g[1], g[2], 0, 0);
+      const rnd = Math.random; Math.random = () => (Net.seed = Net.seed * 16807 % 2147483647) / 2147483647; m.update(1 / 60); Math.random = rnd;
+      delete Net.mine[Net.f - 1]; delete Net.their[Net.f - 1]; Net.f++; Net.acc -= 1 / 60;
+      if (host && Net.f % 60 === 0) Net.c.send({ s: m.fighters.map(f => [f.hp, f.en, f.pos.x, f.pos.z]) });
+    }
+  } else oldUpdate.call(this, dt);
+  if (AC) Music.play(this.match && Arena.id === 'hills' ? 'Green_Hill' : 'Menu');
+  if (this.state !== 'fight' || !this.match) return;
+  stepT -= dt; let step = false;
+  for (const f of this.match.fighters) {
+    const air = f.pos.y > .05, wet = !air && Arena.id === 'hills' && POOLS.some(([x, z, r]) => Math.hypot(f.pos.x - x, f.pos.z - z) < r);
+    const was = prev.get(f) || {};
+    if (was.air && !air) snd(wet ? 900 : 180, wet ? .4 : .14, wet ? .5 : .6, .8, wet ? 2500 : 80);
+    if (wet && !was.wet) snd(1200, .45, .45, .6, 3000);
+    if (!air && f.state !== 'attack' && Math.hypot(f.vx, f.vz) > 3 && stepT <= 0) { step = true; snd(wet ? 1600 : 500, wet ? .18 : .07, .25, wet ? .7 : 1.5); }
+    if (was.hp > f.hp && f.hp <= 0) snd(400, .9, .5, .5, 60);
+    prev.set(f, { air, wet, hp: f.hp });
+  }
+  if (step) stepT = .26;
+};
 </script>
 </body>
 </html>
