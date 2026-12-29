@@ -147,6 +147,9 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 </style>
 <style>.menu{max-height:96vh;overflow-y:auto;pointer-events:auto}
 @media (max-height:520px){.menu h2{font-size:17px;margin:0 0 4px}.menu .item{padding-top:3px!important;padding-bottom:3px!important;margin:2px 0!important;font-size:13px!important}.menu .desc{display:none}}</style>
+<style>.menu,.menu.center{position:fixed!important;top:0!important;bottom:0!important;transform:none!important;display:flex;flex-direction:column;justify-content:safe center;overflow-y:auto;max-height:none!important;padding:10px 0;touch-action:pan-y}
+.menu>*{flex-shrink:0}.menu{left:4%!important;width:min(440px,70vw)!important}.menu.center{left:calc(50% - min(230px,46vw))!important;width:min(460px,92vw)!important}
+#creator{position:fixed;inset:0;z-index:50;overflow-y:auto;background:#0b1030f2;color:#fff;font:14px sans-serif;padding:12px;touch-action:pan-y}#creator label{display:flex;gap:8px;align-items:center;margin:6px 0}#creator input,#creator select{min-width:0;flex:1}#creator button{padding:12px;margin:8px 8px 20px 0;font-weight:bold}</style>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -973,7 +976,7 @@ const Sfx = (() => {
 })();
 
 /* ---------- Arène boîte vide ---------- */
-const ARENA = 20, WALL_H = 13;
+let ARENA = 20, WALL_H = 13;
 const Arena = {
   init() {
     const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
@@ -2858,6 +2861,122 @@ Game.update = function (dt) {
   }
   if (step) stepT = .26;
 };
+</script>
+<script>
+/* rythme */
+const uMatch = Match.prototype.update; Match.prototype.update = function (dt) { uMatch.call(this, dt * 1.3); };
+for (const id of ROSTER) CHARS[id].runSpeed *= 1.2;
+
+/* Rouge et Tails */
+const R = (n, l) => An(n, 0, 0, 1.3, !!l);
+const hit = (dmg, x) => Object.assign({ t0: .08, t1: .24, dmg, range: 2.5, arc: 160, kb: 3.5, stun: .36, spark: 1.3 }, x);
+const mk = (name, anim, dur, x) => Object.assign({ name, anim, dur, upd(f, t) { setFwd(f, t < dur * .45 ? 9 : 0); } }, x);
+function kit(n, A, heavy) {
+  return { A1: mk(n[0], A[0], .34, { next: 'A2', cancel: .2, hits: [hit(34)] }), A2: mk(n[1], A[1], .36, { next: 'A3', cancel: .22, hits: [hit(38)] }),
+    A3: mk(n[2], A[2], .5, { hits: [hit(62, { up: 10, launch: true, kb: 5, spark: 2 })] }),
+    AIR1: mk('AÉRIEN', A[3], .36, { air: 'air', next: 'AIR2', cancel: .22, hits: [hit(34, { arc: 360 })] }), AIR2: mk('SMASH AÉRIEN', A[2], .45, { air: 'air', hits: [hit(52, { spike: true, launch: true })] }),
+    DIVE: Object.assign({}, CHARS.knuckles.moves.DIVE, { anim: A[3] }), X: Object.assign({}, CHARS.shadow.moves.X, { name: n[3], anim: A[4], start: undefined }),
+    L1: Object.assign({}, CHARS.shadow.moves.L1, { anim: A[3] }), R1: Object.assign({}, CHARS.knuckles.moves.R1, { name: n[4], anim: A[5] }),
+    ULT: Object.assign({}, heavy, { name: n[5] }) };
+}
+const ml = n => [['A', 'Combo ×3'], ['X', n[3]], ['L1', 'Contre par téléportation'], ['R1', n[4]], ['L2', 'ULTIME : ' + n[5]]];
+const rn = ['PUNCH', 'PUNCH RETOUR', 'SCREW KICK', 'LANCER', 'PIQUÉ GLIDE', 'CHASSEUSE DE TRÉSORS'];
+CHARS.rouge = { id: 'rouge', name: 'ROUGE', title: 'Agent secret', glb: 'rouge', height: 2.0, hp: 950, runSpeed: 11, jump: 12.5, col: [1, .4, .8], col2: [1, 1, 1], css: '#e85ab0', css2: '#ffd0ec', portrait: 'R',
+  anim: { idle: R('Idle', 1), walk: R('Walk', 1), run: R('Run', 1), jump: R('Spin', 1), fall: R('Fall', 1), dash: R('Glide', 1), guard: R('Hold1', 1), charge: R('Float', 1), hurt: R('Hurt', 1), launch: R('Hurt', 1), down: R('Hurt', 1), getup: R('Brake'), win: R('Idle1', 1), ko: R('Hurt', 1) },
+  spinJump: true, downPitch: -1.45, lines: ['Trop facile.', 'Ce joyau est à moi.'], desc: 'Rapide, aérienne, coups de pied.', movesList: ml(rn),
+  moves: kit(rn, [R('Punch1'), R('Punch2'), R('Kick'), R('PunchAir'), R('Throw'), R('Glide', 1)], CHARS.shadow.moves.ULT) };
+const tn = ['BAFFE DE QUEUES', 'REVERS', 'HÉLICE', 'CANON LASER', 'CHARGE VRILLE', 'MÉTÉORE DE QUEUES'];
+const T = (n, l) => An('tl_' + n, 0, 0, 1, !!l);
+CHARS.tails = Object.assign({}, CHARS.knuckles, { id: 'tails', name: 'TAILS', title: 'Le petit génie', glb: 'tails', hp: 900, runSpeed: 11, jump: 12.8, col: [1, .65, .15], css: '#f59a1c', css2: '#ffe0a8', portrait: 'T',
+  anim: { idle: T('landing'), walk: T('run_loop', 1), run: T('run_loop', 1), jump: T('jump_ball_loop', 1), fall: T('jump_fall_loop', 1), dash: T('boost_loop', 1), guard: T('landing'), charge: T('ph_spin_start'), hurt: T('damage_miss_loop', 1), launch: T('damage_miss_loop', 1), down: T('damage_miss_loop'), getup: T('landing'), win: T('jump_trick'), ko: T('damage_miss_loop') },
+  lines: ['J\'ai calculé ça !', 'Je peux le faire !'], desc: 'Mobile, inventif, à distance.', movesList: ml(tn),
+  moves: kit(tn, [T('jump_trick'), T('jump_trick_02'), T('springjump_loop'), T('jump_ball_loop', 1), T('ph_laser_start'), T('boost_loop', 1)], CHARS.knuckles.moves.ULT) });
+ROSTER.push('rouge', 'tails');
+/* un mouvement emprunté à un autre modèle retombe sur une animation locale */
+const uAnim = Fighter.prototype.anim;
+Fighter.prototype.anim = function (a, o) { const m = Models[this.ch.glbId || this.ch.id]; if (a && m && !m.anims[a.a]) a = (this.mv && this.ch.moves.A1.anim) || this.ch.anim.idle; return uAnim.call(this, a, o); };
+
+/* créateur : attributs type 2K + attaques */
+const ATT = ['Vitesse', 'Force', 'Défense', 'Saut', 'Technique'], SLOTS = [['Combo', ['A1', 'A2', 'A3']], ['Aérien', ['AIR1', 'AIR2']], ['Piqué', ['DIVE']], ['Spécial X', ['X']], ['L1', ['L1']], ['R1', ['R1']], ['Ultime', ['ULT']]];
+const BASES = ROSTER.slice(); let saved = []; try { saved = JSON.parse(localStorage.getItem('fighters') || '[]'); } catch (e) {}
+function register(d) {
+  const b = CHARS[d.base], [v, fo, de, sa, te] = d.att, moves = {}, pow = {};
+  SLOTS.forEach(([, keys], i) => { const a = d.atk[i]; for (const k of keys) { const src = CHARS[a.from].moves[k] || b.moves[k]; if (!src) continue;
+    moves[k] = Object.assign({}, src, { name: a.name || src.name, cost: src.cost && Math.round(src.cost * a.pow * (1.3 - te * .06)) }); pow[k] = a.pow; } });
+  const rgb = [1, 3, 5].map(i => parseInt(d.color.substr(i, 2), 16) / 255);
+  CHARS[d.id] = Object.assign({}, b, { id: d.id, glbId: d.base, name: d.name.toUpperCase(), title: 'Combattant créé', portrait: d.name[0].toUpperCase(), css: d.color, col: rgb,
+    hp: 750 + de * 50, runSpeed: 8 + v * .5, jump: 10 + sa * .35, force: .7 + fo * .05, pow, moves, movesList: SLOTS.map(([l, k], i) => [l, moves[k[0]] ? moves[k[0]].name : '-']) });
+  if (window.Models && Models[d.base]) Models[d.id] = Models[d.base];
+  if (!ROSTER.includes(d.id)) ROSTER.push(d.id);
+}
+const uHit = Combat.applyHit;
+Combat.applyHit = function (att, tgt, h) { const c = att && att.ch; if (c && c.force) { const k = att.mv && Object.keys(c.moves).find(k => c.moves[k] === att.mv.def); h = Object.assign({}, h, { dmg: h.dmg * c.force * (c.pow[k] || 1) }); } return uHit.apply(this, [att, tgt, h, ...[].slice.call(arguments, 3)]); };
+saved.forEach(d => { try { register(d); } catch (e) {} });
+const alias = () => saved.forEach(d => { if (Models[d.base]) Models[d.id] = Models[d.base]; });
+function creator() {
+  alias(); Menu.hide(); const el = document.createElement('div'); el.id = 'creator';
+  const opts = BASES.map(i => `<option value="${i}">${CHARS[i].name}</option>`).join('');
+  el.innerHTML = `<h3>CRÉER UN COMBATTANT</h3><label>Nom <input id="cn" maxlength="12" value="HÉROS"></label><label>Corps <select id="cb">${opts}</select></label><label>Aura <input type="color" id="cc" value="#33cc88"></label>
+  <h4>Attributs : <span id="pts"></span></h4>${ATT.map((a, i) => `<label>${a} <input type="range" class="at" min="1" max="10" value="6"><b>6</b></label>`).join('')}
+  <h4>Attaques (style, nom, puissance : plus fort = plus cher)</h4>${SLOTS.map(([l]) => `<label>${l} <select class="af">${opts}</select><input class="an" placeholder="nom" maxlength="18"><input type="range" class="ap" min="0.8" max="1.3" step="0.05" value="1"></label>`).join('')}
+  <button id="cs">ENREGISTRER</button><button id="cx">RETOUR</button>`;
+  document.body.appendChild(el); const q = s => [...el.querySelectorAll(s)];
+  const total = () => { const s = q('.at').reduce((n, r) => n + +r.value, 0); el.querySelector('#pts').textContent = s + ' / 30'; return s; }; total();
+  q('.at').forEach(r => r.oninput = () => { const over = total() - 30; if (over > 0) r.value -= over; r.nextElementSibling.textContent = r.value; total(); });
+  const close = () => { el.remove(); Game.goMain(); };
+  el.querySelector('#cx').onclick = close;
+  el.querySelector('#cs').onclick = () => { const v = s => el.querySelector(s).value; const d = { id: 'c' + Date.now(), name: v('#cn').trim() || 'HÉROS', base: v('#cb'), color: v('#cc'), att: q('.at').map(r => +r.value), atk: q('.af').map((s, i) => ({ from: s.value, name: q('.an')[i].value.trim().toUpperCase(), pow: +q('.ap')[i].value })) };
+    saved.push(d); register(d); try { localStorage.setItem('fighters', JSON.stringify(saved)); } catch (e) {} close(); UI.toast(d.name + ' AJOUTÉ AU ROSTER'); };
+}
+
+/* monde ouvert */
+const SIZE = ARENA; let WG;
+const uFoe = Match.prototype.foe, uKO = Match.prototype.onKO, uPush = Match.prototype.pushApart, uLaunch = Game.launch;
+function world(me) {
+  ARENA = SIZE; Arena.id = 'hills'; uLaunch.call(Game, 'solo', { p1: me, p2: BASES[0] }); const m = Game.match; ARENA = 45; m.world = true; m.fighters.length = 1;
+  for (let i = 0; i < 6; i++) { const f = new Fighter(1, BASES[(i + 1) % BASES.length], 'cpu'); m.fighters.push(f); }
+  m.startRound(true); m.fighters.forEach((f, i) => { if (i) { const a = i * 1.05; f.reset(Math.cos(a) * 24, Math.sin(a) * 24, 0); f.rival = i % 2 === 0; f.hostile = false; } });
+  UI.toast('MONDE OUVERT : frappe quelqu\'un pour le défier');
+}
+Match.prototype.foe = function (f) { return this.world && f.slot === 1 ? this.fighters[0] : uFoe.call(this, f); };
+Match.prototype.pushApart = function () { if (!this.world) return uPush.call(this); const a = this.fighters; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (!a[i].ko && !a[j].ko) uPush.call({ fighters: [a[i], a[j]] }); };
+Match.prototype.onKO = function (tgt, att, h) {
+  if (!this.world) return uKO.call(this, tgt, att, h);
+  if (tgt.ko) return; tgt.ko = true; tgt.state = 'ko'; tgt.mv = null; tgt.anim(tgt.ch.anim.ko); Sfx.play('ko'); UI.toast(tgt.ch.name + ' EST K.O.');
+  setTimeout(() => { if (Game.match !== this) return; tgt.reset(Math.random() * 40 - 20, Math.random() * 40 - 20, 0); tgt.hostile = false; }, 6000);
+};
+const talk = ['Salut ! Belle journée.', 'Tu as vu les loopings ?', 'Je cherche des anneaux…', 'Attention aux bassins !'];
+const uAI = aiControl;
+aiControl = function (f, opp, dt, M, lv) {
+  if (M.world) {
+    const d = Math.hypot(opp.pos.x - f.pos.x, opp.pos.z - f.pos.z);
+    if (f.hp < f.maxHp || (f.rival && d < 5 && !f.hostile)) { if (!f.hostile) UI.toast(f.ch.name + ' : ' + f.ch.lines[0]); f.hostile = true; }
+    if (d > 22) f.hostile = false;
+    if (!f.hostile) { f.walk = (f.walk || 0) - dt; if (f.walk <= 0) { f.walk = 2 + Math.random() * 3; f.way = Math.random() * 7; }
+      f.in.dx = Math.sin(f.way); f.in.dz = Math.cos(f.way); f.in.mag = f.walk > 1.5 && d > 3 ? .4 : 0; f.in.h = {}; f.in.p = {};
+      if (d < 3 && !f.said) UI.toast(f.ch.name + ' : ' + talk[Math.random() * talk.length | 0]); f.said = d < 3 || (f.said && d < 6); return; }
+  }
+  uAI(f, opp, dt, M, lv);
+};
+const uDraw = Arena.draw;
+Arena.draw = function () {
+  uDraw.call(this); const m = Match.cur; if (!m || !m.world || Game.match !== m) return; m.timer = 99;
+  if (!WG) { const q = []; for (let x = -45; x < 45; x += 5) for (let z = -45; z < 45; z += 5) if (Math.abs(x + 2.5) > SIZE || Math.abs(z + 2.5) > SIZE) q.push({ p: [[x, -.02, z], [x + 5, -.02, z], [x + 5, -.02, z + 5], [x, -.02, z + 5]], uv: [[0, 0], [.9, 0], [.9, .9], [0, .9]], c: [1, 1, 1, 1] }); WG = E.quadMesh(q); }
+  E.drawStatic(WG, null, groundTex ? { tex: groundTex } : {});
+};
+
+/* menus */
+const uMain = Game.goMain; Game.goMain = function () { ARENA = SIZE; uMain.call(this); };
+const uShow = Menu.show;
+Menu.show = function (o) {
+  if (o.title === 'MENU PRINCIPAL' && !o.items.some(i => i.label === 'MONDE OUVERT')) o.items.splice(1, 0,
+    { label: 'MONDE OUVERT', onA: () => { alias(); choose('TON HÉROS', world); } }, { label: 'CRÉER UN COMBATTANT', onA: creator });
+  alias(); const mates = document.getElementById('mates'); if (mates) mates.style.visibility = 'hidden';
+  return uShow.apply(this, arguments);
+};
+const uResume = Game.resume; Game.resume = function () { const d = document.getElementById('mates'); if (d) d.style.visibility = ''; uResume.call(this); };
+/* sol par défaut si ground.jpg est absent */
+window.addEventListener('pointerdown', () => { if (groundTex) return; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#2f9a35'; x.fillRect(0, 0, 64, 64); for (let i = 0; i < 500; i++) { x.fillStyle = i % 2 ? '#3aaa3f' : '#268a2d'; x.fillRect(Math.random() * 64, Math.random() * 64, 2, 3); } groundTex = E.makeTexFromCanvas(c, true, true); }, true);
 </script>
 </body>
 </html>
