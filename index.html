@@ -2816,12 +2816,18 @@ function netStart(p1, p2) { Object.assign(Net, { on: true, f: 0, acc: 0, mine: {
 function online() {
   if (!window.Peer) return note('PAS DE CONNEXION INTERNET');
   const wire = (c, me) => { Net.c = c; c.on('data', d => {
-    if (d.hi) { netStart(me, d.hi); c.send({ go: [me, d.hi] }); } else if (d.go) netStart(...d.go);
+    const add = x => { if (x && !CHARS[x.id]) register(x); alias(); };
+      if (d.hi) { add(d.def); alias(); netStart(me, d.hi); c.send({ go: [me, d.hi], def: saved.find(x => x.id === me) }); } else if (d.go) { add(d.def); netStart(...d.go); }
     else if (d.i) Net.their[d.f] = d.i; else if (d.s && Game.match) d.s.forEach((v, k) => { const f = Game.match.fighters[k]; [f.hp, f.en, f.pos.x, f.pos.z] = v; }); });
     c.on('close', () => { Net.on = false; note('JOUEUR DÉCONNECTÉ'); Game.match = null; Game.goMain(); }); };
   const host = h => choose('TON COMBATTANT', me => {
     if (h) { const code = String(1000 + Math.random() * 9000 | 0); const p = new Peer('ssu-' + code); p.on('open', () => Menu.show({ title: 'CODE : ' + code, center: true, idx: 0, items: [{ label: 'ANNULER', onA: () => { p.destroy(); Game.goMain(); } }] })); p.on('connection', c => wire(c, me)); p.on('error', e => note(e.type)); }
-    else { const code = prompt('Code de la partie ?'); if (!code) return Game.goMain(); const p = new Peer(); p.on('open', () => { const c = p.connect('ssu-' + code.trim()); wire(c, me); c.on('open', () => c.send({ hi: me })); }); p.on('error', e => note(e.type)); } });
+    else askCode(code => {
+      const status = t => Menu.show({ title: t, center: true, idx: 0, onBack: () => Game.goMain(), items: [{ label: 'ANNULER', onA: () => { p.destroy(); Game.goMain(); } }] });
+      const p = new Peer(); let ok = false; status('CONNEXION…');
+      p.on('open', () => { const c = p.connect('ssu-' + code, { reliable: true }); wire(c, me); c.on('open', () => { ok = true; c.send({ hi: me, def: saved.find(d => d.id === me) }); }); });
+      p.on('error', e => status(e.type === 'peer-unavailable' ? 'CODE INTROUVABLE' : 'ERREUR : ' + e.type));
+      setTimeout(() => { if (!ok && Game.state === 'menu' && !Net.on) status('PAS DE RÉPONSE'); }, 15000); }); });
   Menu.show({ title: 'EN LIGNE', center: true, idx: 0, onBack: () => Game.goMain(), items: [{ label: 'CRÉER UNE PARTIE', onA: () => host(true) }, { label: 'REJOINDRE', onA: () => host(false) }] });
 }
 
@@ -2965,8 +2971,18 @@ Arena.draw = function () {
   E.drawStatic(WG, null, groundTex ? { tex: groundTex } : {});
 };
 
+/* saisie du code dans la page (prompt() est bloqué dans beaucoup d'applis) */
+function askCode(cb) {
+  Menu.hide(); const el = document.createElement('div'); el.id = 'creator';
+  el.innerHTML = '<h3>CODE DE LA PARTIE</h3><label><input id="code" inputmode="numeric" maxlength="4" placeholder="4 chiffres" style="font-size:28px;text-align:center"></label><button id="go">REJOINDRE</button><button id="no">RETOUR</button>';
+  el.addEventListener('keydown', e => e.stopPropagation()); el.addEventListener('keyup', e => e.stopPropagation());
+  document.body.appendChild(el); const i = el.querySelector('#code'); i.focus();
+  el.querySelector('#go').onclick = () => { if (i.value.trim().length !== 4) return i.focus(); el.remove(); cb(i.value.trim()); };
+  el.querySelector('#no').onclick = () => { el.remove(); Game.goMain(); };
+}
+
 /* menus */
-const uMain = Game.goMain; Game.goMain = function () { ARENA = SIZE; uMain.call(this); };
+const uMain = Game.goMain; Game.goMain = function () { if (Game.match === null) Net.on = false; ARENA = SIZE; uMain.call(this); };
 const uShow = Menu.show;
 Menu.show = function (o) {
   if (o.title === 'MENU PRINCIPAL' && !o.items.some(i => i.label === 'MONDE OUVERT')) o.items.splice(1, 0,
