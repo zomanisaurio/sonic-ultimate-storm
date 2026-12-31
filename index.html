@@ -2994,5 +2994,33 @@ const uResume = Game.resume; Game.resume = function () { const d = document.getE
 /* sol par défaut si ground.jpg est absent */
 window.addEventListener('pointerdown', () => { if (groundTex) return; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#2f9a35'; x.fillRect(0, 0, 64, 64); for (let i = 0; i < 500; i++) { x.fillStyle = i % 2 ? '#3aaa3f' : '#268a2d'; x.fillRect(Math.random() * 64, Math.random() * 64, 2, 3); } groundTex = E.makeTexFromCanvas(c, true, true); }, true);
 </script>
+<script>
+/* le toucher qui valide un personnage ne doit pas cliquer sur l'écran suivant */
+let ghostUntil = 0;
+for (const t of ['click', 'pointerup', 'mouseup', 'pointerdown', 'mousedown']) window.addEventListener(t, e => { if (Date.now() < ghostUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+const uConfirm = CharSelect.confirm;
+CharSelect.confirm = function () { uConfirm.call(this); ghostUntil = Date.now() + 450; };
+
+/* difficulté : facile et normal nettement plus doux */
+Object.assign(AI_DIFF[0], { react: .9, guard: .06, subst: 0, aggr: .3, spec: .1 });
+Object.assign(AI_DIFF[1], { react: .45, guard: .3, subst: .12, aggr: .65, spec: .35 });
+const hardAI = aiControl;
+aiControl = function (f, opp, dt, M, lv) {
+  const mate = M.mode === 'equipe' && f.slot === 0;
+  if (lv >= 2 || mate) return hardAI.apply(this, arguments);
+  /* oldAI = comportement de base, sans anti-blocage ni punition */
+  if (M.world && !f.hostile) return hardAI.apply(this, arguments);
+  oldAI(f, opp, dt, M, lv);
+  f.busy = f.state === 'attack'; if (f.was && !f.busy) f.rest = [1.4, .7][lv]; f.was = f.busy;
+  f.rest = (f.rest || 0) - dt; if (f.rest > 0 && !f.busy) f.in.p.A = f.in.p.X = f.in.p.L1 = f.in.p.R1 = f.in.p.L2 = false;
+  if (f.busy && lv === 0) f.in.p.A = false;
+};
+const softHit = Combat.applyHit;
+Combat.applyHit = function (att, tgt, h) {
+  const m = Game.match;
+  if (m && att && att.ctl === 'cpu' && att.slot === 1 && m.diff < 2) h = Object.assign({}, h, { dmg: h.dmg * [.45, .75][m.diff] });
+  return softHit.apply(this, [att, tgt, h, ...[].slice.call(arguments, 3)]);
+};
+</script>
 </body>
 </html>
